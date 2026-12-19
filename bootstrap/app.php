@@ -1,0 +1,40 @@
+<?php
+
+use App\Compartido\Infraestructura\Http\ManejadorExcepcionesApi;
+use App\Compartido\Infraestructura\Http\Middleware\AsignarIdPeticion;
+use App\Compartido\Infraestructura\Http\Middleware\LimitarSolicitudes;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use Illuminate\Http\Request;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        apiPrefix: '',
+        commands: __DIR__.'/../routes/console.php',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        // NestJS no recorta ni convierte cadenas vacías: las contraseñas con
+        // espacios deben conservarse tal cual llegan.
+        $middleware->remove([TrimStrings::class, ConvertEmptyStringsToNull::class]);
+
+        // Cabeceras X-Request-Id y X-API-Version en todas las respuestas.
+        $middleware->prepend(AsignarIdPeticion::class);
+
+        // Límite de tasa global y específico por ruta (parámetros: límite, segundos).
+        $middleware->api(prepend: [LimitarSolicitudes::class]);
+        $middleware->alias([
+            'limite.tasa' => LimitarSolicitudes::class,
+            'autenticar.jwt' => \App\Modulos\Autenticacion\Infraestructura\Http\Middleware\AutenticarJwt::class,
+            'verificar.rol' => \App\Modulos\Autenticacion\Infraestructura\Http\Middleware\VerificarRol::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (Throwable $e, Request $request) {
+            return app(ManejadorExcepcionesApi::class)->renderizar($e, $request);
+        });
+    })->create();
