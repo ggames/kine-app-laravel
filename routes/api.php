@@ -52,93 +52,169 @@ Route::get('/health/check', [\App\Modulos\Health\Infraestructura\Http\Controlado
 // Metrics module routes (public, validan token en encabezado)
 Route::get('/metrics', [\App\Modulos\Metrics\Infraestructura\Http\Controladores\MetricsController::class, 'render']);
 
-// Personas module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('personas')
+// Personas module routes (canónicas /persons + alias deprecado /personas)
+Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
     ->group(function (): void {
-        Route::get('/', [\App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class, 'index']);
-        Route::post('/', [\App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class, 'store']);
-        Route::get('/{id}', [\App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class, 'show']);
-        Route::patch('/{id}', [\App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class, 'update']);
-        Route::patch('/{id}/archive', [\App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class, 'archive']);
-        Route::patch('/{id}/restore', [\App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class, 'restore']);
-        Route::delete('/{id}', [\App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class, 'remove']);
+        foreach (['persons', 'personas'] as $prefijo) {
+            Route::prefix($prefijo)->group(function (): void {
+                $controlador = \App\Modulos\Personas\Infraestructura\Http\Controladores\PersonasController::class;
+                Route::get('/', [$controlador, 'index']);
+                Route::post('/', [$controlador, 'store']);
+                Route::get('/{id}', [$controlador, 'show']);
+                Route::match(['put', 'patch'], '/{id}', [$controlador, 'update']);
+                Route::patch('/{id}/archive', [$controlador, 'archive']);
+                Route::patch('/{id}/restore', [$controlador, 'restore']);
+                Route::delete('/{id}', [$controlador, 'remove']);
+            });
+        }
     });
 
-// Profesionales module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('profesionales')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\Profesionales\Infraestructura\Http\Controladores\ProfesionalesController::class, 'index']);
-        Route::post('/', [\App\Modulos\Profesionales\Infraestructura\Http\Controladores\ProfesionalesController::class, 'store']);
-        Route::get('/{id}', [\App\Modulos\Profesionales\Infraestructura\Http\Controladores\ProfesionalesController::class, 'show']);
-        Route::patch('/{id}', [\App\Modulos\Profesionales\Infraestructura\Http\Controladores\ProfesionalesController::class, 'actualizar']);
-        Route::patch('/{id}/status', [\App\Modulos\Profesionales\Infraestructura\Http\Controladores\ProfesionalesController::class, 'updateStatus']);
-    });
+// Profesionales module routes (canónicas /professionals + alias deprecado /profesionales)
+$controladorProfesionales = \App\Modulos\Profesionales\Infraestructura\Http\Controladores\ProfesionalesController::class;
+foreach (['professionals', 'profesionales'] as $prefijo) {
+    Route::get('/'.$prefijo, [$controladorProfesionales, 'index']);
+    Route::get('/'.$prefijo.'/{id}', [$controladorProfesionales, 'show'])->where('id', '[0-9a-fA-F-]{36}');
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorProfesionales): void {
+            Route::get('/admin', [$controladorProfesionales, 'adminIndex']);
+            Route::get('/admin/{id}', [$controladorProfesionales, 'adminShow']);
+            Route::post('/', [$controladorProfesionales, 'store']);
+            Route::patch('/{id}', [$controladorProfesionales, 'actualizar']);
+            Route::patch('/{id}/deactivate', [$controladorProfesionales, 'desactivar']);
+            Route::patch('/{id}/reactivate', [$controladorProfesionales, 'reactivar']);
+        });
+}
 
-// Obras Sociales module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('obras-sociales')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\ObrasSociales\Infraestructura\Http\Controladores\ObraSocialesController::class, 'index']);
-        Route::post('/', [\App\Modulos\ObrasSociales\Infraestructura\Http\Controladores\ObraSocialesController::class, 'store']);
-        Route::get('/{id}', [\App\Modulos\ObrasSociales\Infraestructura\Http\Controladores\ObraSocialesController::class, 'show']);
-        Route::patch('/{id}', [\App\Modulos\ObrasSociales\Infraestructura\Http\Controladores\ObraSocialesController::class, 'actualizar']);
-    });
+// Obras Sociales / Health Insurances module routes
+$controladorObrasSociales = \App\Modulos\ObrasSociales\Infraestructura\Http\Controladores\ObraSocialesController::class;
+foreach (['health-insurances', 'obras-sociales'] as $prefijo) {
+    Route::get('/'.$prefijo, [$controladorObrasSociales, 'index']);
+    Route::get('/'.$prefijo.'/{id}', [$controladorObrasSociales, 'show'])->where('id', '[0-9a-fA-F-]{36}');
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorObrasSociales): void {
+            Route::post('/', [$controladorObrasSociales, 'store']);
+            Route::patch('/{id}', [$controladorObrasSociales, 'actualizar']);
+            Route::delete('/{id}', [$controladorObrasSociales, 'destroy']);
+        });
+}
 
-// Recursos module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('recursos')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\Recursos\Infraestructura\Http\Controladores\RecursosController::class, 'index']);
-        Route::post('/', [\App\Modulos\Recursos\Infraestructura\Http\Controladores\RecursosController::class, 'store']);
-        Route::get('/{id}', [\App\Modulos\Recursos\Infraestructura\Http\Controladores\RecursosController::class, 'show']);
-        Route::patch('/{id}', [\App\Modulos\Recursos\Infraestructura\Http\Controladores\RecursosController::class, 'actualizar']);
-    });
+// Recursos module routes (canónicas /resources + alias deprecado /recursos)
+$controladorRecursos = \App\Modulos\Recursos\Infraestructura\Http\Controladores\RecursosController::class;
+foreach (['resources', 'recursos'] as $prefijo) {
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorRecursos): void {
+            Route::get('/', [$controladorRecursos, 'index']);
+            Route::post('/', [$controladorRecursos, 'store']);
+            Route::get('/{id}', [$controladorRecursos, 'show']);
+            Route::patch('/{id}', [$controladorRecursos, 'actualizar']);
+            Route::delete('/{id}', [$controladorRecursos, 'destroy']);
+        });
+}
 
-// Tratamientos module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('tratamientos')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\Tratamientos\Infraestructura\Http\Controladores\TratamientosController::class, 'index']);
-        Route::post('/', [\App\Modulos\Tratamientos\Infraestructura\Http\Controladores\TratamientosController::class, 'store']);
-        Route::get('/{id}', [\App\Modulos\Tratamientos\Infraestructura\Http\Controladores\TratamientosController::class, 'show']);
-        Route::patch('/{id}', [\App\Modulos\Tratamientos\Infraestructura\Http\Controladores\TratamientosController::class, 'actualizar']);
-    });
+// Tratamientos module routes (canónicas /treatments + alias deprecado /tratamientos)
+$controladorTratamientos = \App\Modulos\Tratamientos\Infraestructura\Http\Controladores\TratamientosController::class;
+foreach (['treatments', 'tratamientos'] as $prefijo) {
+    Route::middleware('autenticar.jwt')
+        ->prefix($prefijo)
+        ->group(function () use ($controladorTratamientos): void {
+            Route::get('/', [$controladorTratamientos, 'index']);
+            Route::get('/my', [$controladorTratamientos, 'mine']);
+            Route::get('/{id}', [$controladorTratamientos, 'show']);
+            Route::get('/{id}/sessions', [$controladorTratamientos, 'sessions']);
+        });
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorTratamientos): void {
+            Route::post('/', [$controladorTratamientos, 'store']);
+        });
+}
 
-// Historias Clínicas module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('historias-clinicas')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\HistoriasClinicas\Infraestructura\Http\Controladores\HistoriasClinicasController::class, 'index']);
-        Route::post('/', [\App\Modulos\HistoriasClinicas\Infraestructura\Http\Controladores\HistoriasClinicasController::class, 'store']);
-        Route::get('/{id}', [\App\Modulos\HistoriasClinicas\Infraestructura\Http\Controladores\HistoriasClinicasController::class, 'show']);
-        Route::patch('/{id}', [\App\Modulos\HistoriasClinicas\Infraestructura\Http\Controladores\HistoriasClinicasController::class, 'actualizar']);
-    });
+// Historias clínicas y Notas clínicas module routes (canónicas + alias deprecados)
+$controladorHistorias = \App\Modulos\HistoriasClinicas\Infraestructura\Http\Controladores\HistoriasClinicasController::class;
+$controladorNotas = \App\Modulos\HistoriasClinicas\Infraestructura\Http\Controladores\NotasClinicasController::class;
 
-// Notificaciones module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('notificaciones')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\Notificaciones\Infraestructura\Http\Controladores\NotificacionesController::class, 'index']);
-        Route::post('/', [\App\Modulos\Notificaciones\Infraestructura\Http\Controladores\NotificacionesController::class, 'store']);
-        Route::get('/{id}', [\App\Modulos\Notificaciones\Infraestructura\Http\Controladores\NotificacionesController::class, 'show']);
-    });
+foreach (['medical-histories', 'historias-clinicas'] as $prefijo) {
+    Route::middleware(['autenticar.jwt'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorHistorias): void {
+            Route::get('/my', [$controladorHistorias, 'mine']);
+            Route::get('/patient/{patientId}', [$controladorHistorias, 'byPatient']);
+            Route::get('/{id}', [$controladorHistorias, 'show']);
+        });
 
-// Privacidad module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('privacidad')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\Privacidad\Infraestructura\Http\Controladores\PrivacidadController::class, 'index']);
-        Route::post('/{patientId}/anonymize', [\App\Modulos\Privacidad\Infraestructura\Http\Controladores\PrivacidadController::class, 'anonymize']);
-    });
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorHistorias): void {
+            Route::get('/', [$controladorHistorias, 'index']);
+            Route::post('/', [$controladorHistorias, 'store']);
+            Route::put('/{id}', [$controladorHistorias, 'update']);
+            Route::delete('/{id}', [$controladorHistorias, 'destroy']);
+        });
+}
 
-// Reportes module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('reportes')
-    ->group(function (): void {
-        Route::get('/', [\App\Modulos\Reportes\Infraestructura\Http\Controladores\ReportesController::class, 'index']);
-    });
+foreach (['clinical-notes', 'notas-clinicas'] as $prefijo) {
+    Route::middleware(['autenticar.jwt'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorNotas): void {
+            Route::get('/my', [$controladorNotas, 'mine']);
+            Route::get('/', [$controladorNotas, 'index']);
+            Route::get('/{id}', [$controladorNotas, 'show']);
+        });
+
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorNotas): void {
+            Route::post('/', [$controladorNotas, 'store']);
+            Route::patch('/{id}', [$controladorNotas, 'update']);
+            Route::post('/{id}/sign', [$controladorNotas, 'sign']);
+        });
+}
+
+// Notificaciones module routes (canónicas /notifications + alias deprecado /notificaciones)
+$controladorNotificaciones = \App\Modulos\Notificaciones\Infraestructura\Http\Controladores\NotificacionesController::class;
+foreach (['notifications', 'notificaciones'] as $prefijo) {
+    Route::middleware('autenticar.jwt')
+        ->prefix($prefijo)
+        ->group(function () use ($controladorNotificaciones): void {
+            Route::get('/mine', [$controladorNotificaciones, 'mine']);
+            Route::get('/preferences', [$controladorNotificaciones, 'preferences']);
+            Route::patch('/preferences', [$controladorNotificaciones, 'updatePreferences']);
+        });
+
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN'])
+        ->prefix($prefijo.'/outbox')
+        ->group(function () use ($controladorNotificaciones): void {
+            Route::get('/', [$controladorNotificaciones, 'outbox']);
+            Route::post('/retry-failed', [$controladorNotificaciones, 'retryFailed']);
+            Route::post('/{id}/retry', [$controladorNotificaciones, 'retry']);
+        });
+}
+
+// Privacidad module routes (canónicas /privacy + alias deprecado /privacidad)
+$controladorPrivacidad = \App\Modulos\Privacidad\Infraestructura\Http\Controladores\PrivacidadController::class;
+foreach (['privacy', 'privacidad'] as $prefijo) {
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN'])
+        ->prefix($prefijo.'/patients')
+        ->group(function () use ($controladorPrivacidad): void {
+            Route::get('/{patientId}/export', [$controladorPrivacidad, 'export']);
+            Route::post('/{patientId}/anonymize', [$controladorPrivacidad, 'anonymize']);
+        });
+}
+
+// Reportes module routes (canónicas /reports + alias deprecado /reportes)
+$controladorReportes = \App\Modulos\Reportes\Infraestructura\Http\Controladores\ReportesController::class;
+foreach (['reports', 'reportes'] as $prefijo) {
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])
+        ->prefix($prefijo)
+        ->group(function () use ($controladorReportes): void {
+            Route::get('/absenteeism-abandonment', [$controladorReportes, 'absenteeismAbandonment']);
+            Route::get('/agenda-occupancy', [$controladorReportes, 'agendaOccupancy']);
+            Route::get('/treatment-status-summary', [$controladorReportes, 'treatmentStatusSummary']);
+        });
+}
 
 // Agenda module routes
 Route::middleware(['autenticar.jwt'])
@@ -224,3 +300,38 @@ Route::middleware(['autenticar.jwt'])
         Route::patch('/{id}/cancel', [\App\Modulos\Citas\Infraestructura\Http\Controladores\CitasController::class, 'cancelar']);
         Route::patch('/{id}/reschedule', [\App\Modulos\Citas\Infraestructura\Http\Controladores\CitasController::class, 'reprogramar']);
     });
+
+// Facturación module routes
+$controladorFacturas = \App\Modulos\Facturacion\Infraestructura\Http\Controladores\InvoicesController::class;
+$controladorBilling = \App\Modulos\Facturacion\Infraestructura\Http\Controladores\BillingConfigController::class;
+
+Route::middleware(['autenticar.jwt'])->prefix('invoices')->group(function () use ($controladorFacturas, $controladorBilling): void {
+    Route::get('/config/status', [$controladorFacturas, 'configStatus'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+    Route::patch('/config/status', [$controladorFacturas, 'setConfigStatus'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN');
+
+    Route::get('/billing-config', [$controladorBilling, 'show'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN');
+    Route::post('/billing-config', [$controladorBilling, 'store'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN');
+    Route::put('/billing-config/{clinicId}', [$controladorBilling, 'update'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN');
+    Route::get('/billing-config/{clinicId}', [$controladorBilling, 'showByClinic'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN');
+    Route::delete('/billing-config/{clinicId}', [$controladorBilling, 'destroy'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+
+    Route::get('/', [$controladorFacturas, 'index'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+    Route::post('/', [$controladorFacturas, 'store'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+    Route::get('/{id}', [$controladorFacturas, 'show'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+    Route::patch('/{id}/cancel', [$controladorFacturas, 'cancel'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+    Route::post('/{id}/payment', [$controladorFacturas, 'recordPayment'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+    Route::post('/{id}/pay', [$controladorFacturas, 'pay'])
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+});

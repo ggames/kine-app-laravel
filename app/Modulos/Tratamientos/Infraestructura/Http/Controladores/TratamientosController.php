@@ -2,14 +2,18 @@
 
 namespace App\Modulos\Tratamientos\Infraestructura\Http\Controladores;
 
-use App\Compartido\Infraestructura\Http\ManejadorExcepcionesApi;
-use App\Modulos\Tratamientos\Aplicacion\Servicios\TratamientosService;
+use App\Compartido\Dominio\Excepciones\ExcepcionNoAutorizada;
+use App\Compartido\Infraestructura\Http\AlcanceClinica;
 use App\Compartido\Infraestructura\Http\UsuarioActual;
+use App\Modulos\Tratamientos\Aplicacion\Servicios\TratamientosService;
+use App\Modulos\Tratamientos\Infraestructura\Http\Peticiones\ListarTratamientosRequest;
+use App\Modulos\Tratamientos\Infraestructura\Http\Peticiones\TratamientoRequest;
+use App\Modulos\Usuarios\Dominio\Valores\UsuarioAutenticado;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 
-/** Controlador de tratamientos (ADMIN y CLINIC_ADMIN). */
+/** Controlador de tratamientos (equivalente a TreatmentsController de NestJS). */
 class TratamientosController extends Controller
 {
     public function __construct(
@@ -17,34 +21,53 @@ class TratamientosController extends Controller
     ) {
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListarTratamientosRequest $request): JsonResponse
     {
-        $usuario = UsuarioActual::obtener($request);
+        $usuario = $this->usuario($request);
+        $clinicId = AlcanceClinica::resolver($usuario, $request->header('X-Clinic-Id'));
+
         return response()->json(
-            $this->service->listar($request->all(), $usuario?->clinicId),
+            $this->service->listar($request->validated(), $usuario, $clinicId),
             200,
         );
     }
 
-    public function store(Request $request): JsonResponse
+    public function mine(ListarTratamientosRequest $request): JsonResponse
     {
-        $usuario = UsuarioActual::obtener($request);
+        return $this->index($request);
+    }
+
+    public function store(TratamientoRequest $request): JsonResponse
+    {
         return response()->json(
-            $this->service->crear($request->validated(), $usuario?->userId),
+            $this->service->crear($request->validated(), $this->usuario($request)),
             201,
         );
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
-        return response()->json($this->service->obtener($id));
+        return response()->json(
+            $this->service->obtener($id, $this->usuario($request)),
+            200,
+        );
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function sessions(Request $request, string $id): JsonResponse
+    {
+        return response()->json(
+            $this->service->sesiones($id, $this->usuario($request)),
+            200,
+        );
+    }
+
+    private function usuario(Request $request): UsuarioAutenticado
     {
         $usuario = UsuarioActual::obtener($request);
-        return response()->json(
-            $this->service->actualizar($id, $request->validated(), $usuario?->userId),
-        );
+        if (! $usuario) {
+            throw new ExcepcionNoAutorizada('Unauthorized');
+        }
+
+        return $usuario;
     }
 }

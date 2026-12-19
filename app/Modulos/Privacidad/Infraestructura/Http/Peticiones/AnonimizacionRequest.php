@@ -3,10 +3,8 @@
 namespace App\Modulos\Privacidad\Infraestructura\Http\Peticiones;
 
 use App\Compartido\Infraestructura\Validacion\PeticionApi;
-use App\Modulos\Privacidad\Dominio\Valores\AnonimizacionNivel;
-use Illuminate\Validation\Rule;
 
-/** Petición para anonimizar un paciente. */
+/** Petición para anonimizar un paciente (AnonymizePatientDto). */
 class AnonimizacionRequest extends PeticionApi
 {
     /**
@@ -15,9 +13,15 @@ class AnonimizacionRequest extends PeticionApi
     public function rules(): array
     {
         return [
-            'patientId' => ['required', 'uuid', 'exists:patients,id'],
-            'nivel' => ['required', 'string', Rule::in(array_keys(AnonimizacionNivel::cases()))],
-            'datosAAnonimizar' => ['sometimes', 'nullable', 'array'],
+            'confirm' => [
+                'required',
+                'boolean',
+                function (string $atributo, mixed $valor, \Closure $fail): void {
+                    if ($valor !== true) {
+                        $fail('confirm debe ser true para anonimizar');
+                    }
+                },
+            ],
         ];
     }
 }

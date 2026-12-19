@@ -83,4 +83,8 @@ return [
         'enabled' => filter_var(env('METRICS_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
         'token' => env('METRICS_TOKEN'),
     ],
+
+    'facturacion' => [
+        'enabled' => filter_var(env('ENABLE_INVOICING', false), FILTER_VALIDATE_BOOLEAN),
+    ],
 ];

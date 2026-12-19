@@ -2,16 +2,16 @@
 
 namespace App\Modulos\Personas\Infraestructura\Http\Controladores;
 
-use App\Compartido\Infraestructura\Http\ManejadorExcepcionesApi;
-use App\Modulos\Personas\Dominio\Valores\DocumentId;
-use App\Modulos\Personas\Aplicacion\Servicios\PersonasService;
 use App\Compartido\Infraestructura\Http\UsuarioActual;
+use App\Modulos\Personas\Aplicacion\Servicios\PersonasService;
+use App\Modulos\Personas\Infraestructura\Http\Peticiones\ActualizarPersonaRequest;
+use App\Modulos\Personas\Infraestructura\Http\Peticiones\CrearPersonaRequest;
+use App\Modulos\Personas\Infraestructura\Http\Peticiones\ListarPersonasRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Validation\Rule;
 
-/** Controlador de personas (ADMIN y CLINIC_ADMIN). */
+/** Controlador de personas (ADMIN, CLINIC_ADMIN y STAFF). */
 class PersonasController extends Controller
 {
     public function __construct(
@@ -19,58 +19,51 @@ class PersonasController extends Controller
     ) {
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListarPersonasRequest $request): JsonResponse
     {
-        $usuario = UsuarioActual::obtener($request);
-        return response()->json(
-            $this->service->listar($request->all(), $usuario?->clinicId),
-            200,
-        );
+        return response()->json($this->service->listar($request->validated()), 200);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(CrearPersonaRequest $request): JsonResponse
     {
-        $usuario = UsuarioActual::obtener($request);
-        return response()->json(
-            $this->service->crear($request->validated(), $usuario?->userId),
-            201,
-        );
+        return response()->json($this->service->crear($request->validated()), 201);
     }
 
     public function show(string $id): JsonResponse
     {
-        return response()->json($this->service->obtener($id));
+        return response()->json($this->service->obtener($id), 200);
     }
 
-    public function update(Request $request, string $id): JsonResponse
+    public function update(ActualizarPersonaRequest $request, string $id): JsonResponse
     {
-        $usuario = UsuarioActual::obtener($request);
         return response()->json(
-            $this->service->actualizar($id, $request->validated(), $usuario?->userId),
+            $this->service->actualizar($id, $request->validated()),
+            200,
         );
     }
 
     public function archive(Request $request, string $id): JsonResponse
     {
         $usuario = UsuarioActual::obtener($request);
+
         return response()->json(
             $this->service->archivar($id, $usuario?->userId),
+            200,
         );
     }
 
-    public function restore(Request $request, string $id): JsonResponse
+    public function restore(string $id): JsonResponse
     {
-        $usuario = UsuarioActual::obtener($request);
-        return response()->json(
-            $this->service->restaurar($id),
-        );
+        return response()->json($this->service->restaurar($id), 200);
     }
 
     public function remove(Request $request, string $id): JsonResponse
     {
         $usuario = UsuarioActual::obtener($request);
+
         return response()->json(
-            $this->service->eliminarFisico($id, $usuario?->userId),
+            $this->service->eliminar($id, $usuario?->userId),
+            200,
         );
     }
 }

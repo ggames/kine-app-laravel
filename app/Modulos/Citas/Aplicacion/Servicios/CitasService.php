@@ -2,9 +2,12 @@
 
 namespace App\Modulos\Citas\Aplicacion\Servicios;
 
+use App\Compartido\Dominio\Excepciones\ExcepcionConflicto;
 use App\Compartido\Dominio\Excepciones\ExcepcionNoEncontrada;
 use App\Compartido\Dominio\Excepciones\ExcepcionProhibida;
 use App\Compartido\Dominio\Excepciones\ExcepcionReglaDeNegocio;
+use App\Modulos\Auditoria\Aplicacion\ServicioAuditoria;
+use App\Modulos\Auditoria\Dominio\EventoAuditoria;
 use App\Modulos\Citas\Dominio\Entidades\Cita;
 use App\Modulos\Citas\Dominio\Excepciones\ExcepcionCapacidadTurnoExcedida;
 use App\Modulos\Citas\Dominio\Excepciones\ExcepcionCitaDiariaDuplicada;
@@ -21,6 +24,11 @@ use Illuminate\Support\Str;
  */
 class CitasService
 {
+    public function __construct(
+        private readonly ServicioAuditoria $auditoria,
+    ) {
+    }
+
     /**
      * @param  array<string, mixed>  $datos
      * @return array<string, mixed>
@@ -274,20 +282,58 @@ class CitasService
      */
     public function completar(string $id, ?string $notas, UsuarioAutenticado $usuario): array
     {
-        DB::transaction(function () use ($id, $notas, $usuario): void {
+        $resultado = DB::transaction(function () use ($id, $notas, $usuario): ?array {
             $fila = $this->bloquearCita($id);
             $this->asegurarPuedeCompletar($usuario, $fila);
 
             if ($fila->status === EstadoCita::COMPLETED) {
-                return;
+                return null;
             }
 
             $cita = Cita::reconstituir($fila);
             $profesionalPropio = $this->obtenerProfesionalIdDeUsuario($usuario->userId);
             $cita->completar($profesionalPropio ?? $cita->professionalId, $notas);
             $this->actualizarCita($cita);
-            $this->registrarSesionTratamiento($cita);
+
+            return ['sesion' => $this->registrarSesionTratamiento($cita)];
         });
+
+        if ($resultado !== null) {
+            $this->auditoria->registrar(
+                EventoAuditoria::APPOINTMENT_COMPLETED,
+                $usuario->userId,
+                null,
+                null,
+                ['appointmentId' => $id],
+            );
+
+            $sesion = $resultado['sesion'] ?? null;
+            if (is_array($sesion)) {
+                $this->auditoria->registrar(
+                    EventoAuditoria::TREATMENT_SESSION_COMPLETED,
+                    $usuario->userId,
+                    null,
+                    null,
+                    [
+                        'appointmentId' => $id,
+                        'treatmentId' => $sesion['treatmentId'],
+                        'sessionNumber' => $sesion['sessionNumber'],
+                    ],
+                );
+                if ($sesion['treatmentCompleted'] === true) {
+                    $this->auditoria->registrar(
+                        EventoAuditoria::TREATMENT_COMPLETED,
+                        $usuario->userId,
+                        null,
+                        null,
+                        [
+                            'appointmentId' => $id,
+                            'treatmentId' => $sesion['treatmentId'],
+                        ],
+                    );
+                }
+            }
+        }
 
         return $this->obtener($id, $usuario);
     }
@@ -609,28 +655,44 @@ class CitasService
         return $fila;
     }
 
-    private function registrarSesionTratamiento(Cita $cita): void
+    /**
+     * @return array{treatmentId: string, sessionNumber: int, treatmentCompleted: bool}|null
+     */
+    private function registrarSesionTratamiento(Cita $cita): ?array
     {
         if ($cita->treatmentId === null || $cita->treatmentId === '') {
-            return;
+            return null;
         }
 
-        $tratamiento = DB::table('treatments')->where('id', $cita->treatmentId)->first();
+        $tratamiento = DB::table('treatments')
+            ->where('id', $cita->treatmentId)
+            ->lockForUpdate()
+            ->first();
         if (! $tratamiento) {
-            return;
+            throw new ExcepcionNoEncontrada("Tratamiento {$cita->treatmentId} no encontrado");
         }
 
         $existe = DB::table('treatment_sessions')
             ->where('appointmentId', $cita->id)
             ->exists();
         if ($existe) {
-            return;
+            return null;
         }
 
-        $numero = DB::table('treatment_sessions')
-            ->where('treatmentId', $cita->treatmentId)
-            ->count() + 1;
+        if ($tratamiento->status !== 'ACTIVE') {
+            throw new ExcepcionConflicto('El tratamiento no está activo');
+        }
 
+        $completadas = DB::table('treatment_sessions')
+            ->where('treatmentId', $cita->treatmentId)
+            ->where('status', 'COMPLETED')
+            ->count();
+
+        if ($completadas >= (int) $tratamiento->totalSessions) {
+            throw new ExcepcionConflicto('El tratamiento ya alcanzó el máximo de sesiones');
+        }
+
+        $numero = $completadas + 1;
         $ahora = now()->format('Y-m-d H:i:s');
 
         DB::table('treatment_sessions')->insert([
@@ -645,11 +707,23 @@ class CitasService
             'updatedAt' => $ahora,
         ]);
 
-        if ($numero >= (int) ($tratamiento->totalSessions ?? 0)) {
+        $tratamientoCompletado = false;
+        if ($numero >= (int) $tratamiento->totalSessions) {
             DB::table('treatments')
                 ->where('id', $cita->treatmentId)
-                ->update(['status' => 'COMPLETED', 'updatedAt' => $ahora]);
+                ->update([
+                    'status' => 'COMPLETED',
+                    'endDate' => now()->format('Y-m-d'),
+                    'updatedAt' => $ahora,
+                ]);
+            $tratamientoCompletado = true;
         }
+
+        return [
+            'treatmentId' => (string) $cita->treatmentId,
+            'sessionNumber' => $numero,
+            'treatmentCompleted' => $tratamientoCompletado,
+        ];
     }
 
     private function contarActivasEnSlot(string $slotId): int

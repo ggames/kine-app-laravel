@@ -3,10 +3,8 @@
 namespace App\Modulos\Reportes\Infraestructura\Http\Peticiones;
 
 use App\Compartido\Infraestructura\Validacion\PeticionApi;
-use App\Modulos\Reportes\Dominio\Valores\EstadoCita;
-use Illuminate\Validation\Rule;
 
-/** Petición para generar un reporte. */
+/** Filtros para reportes (absentismo/ocupación/resumen tratamientos). */
 class ReporteRequest extends PeticionApi
 {
     /**
@@ -15,12 +13,9 @@ class ReporteRequest extends PeticionApi
     public function rules(): array
     {
         return [
-            'type' => ['required', 'string'],
-            'fechaInicio' => ['sometimes', 'nullable', 'date'],
-            'fechaFin' => ['sometimes', 'nullable', 'date'],
-            'clinicId' => ['sometimes', 'nullable', 'uuid', 'exists:clinics,id'],
+            'fechaInicio' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'fechaFin' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'professionalId' => ['sometimes', 'nullable', 'uuid', 'exists:professionals,id'],
-            'patientId' => ['sometimes', 'nullable', 'uuid', 'exists:patients,id'],
         ];
     }
 }
