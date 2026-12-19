@@ -45,18 +45,18 @@ Base: `kinesiology-scheduler` (NestJS) → `kinesiology-scheduler-laravel` (Lara
 - `invoices`: `config/status` GET/PATCH, `billing-config` CRUD, facturas list/create/detail/cancel, pagos `payment` + alias `pay`.
 - `appointments`, `agenda`, `clinic`, `pacientes`, `attachments`: ya presentes en el proyecto Laravel (fuera del delta principal de fases 1-8, se mantuvieron verdes).
 
-### Residuales fuera de alcance (explícitos)
+### Residuales de agenda (completados)
 
-Estos endpoints/controladores de NestJS no se migraron en este plan y quedan pendientes de una fase específica de agenda:
+Se migraron también los endpoints residuales de agenda:
 
-- `/daily-agenda` (NestJS `DailyAgendaController`)
-- `/holiday` (NestJS `HolidayController`)
-- `/time-slot` (NestJS `TimeSlotController`)
-- `/weekly-schedule` (NestJS `WeeklyScheduleController`)
+- `/daily-agenda` (listado, detalle, eliminación)
+- `/holiday` (listado público paginado, detalle, crear/actualizar/eliminar con roles)
+- `/time-slot` (listado, `by-date`, aliases `slots`/`api/slots`, CRUD, actualización de capacidad por slot/agenda/global)
+- `/weekly-schedule` (CRUD con scope de clínica)
 
 Notas:
-- La funcionalidad operativa actual de agenda en Laravel se cubre por `/agenda/*` y los endpoints de agenda de profesionales.
-- No se agregaron stubs para estos residuales para evitar contratos ambiguos.
+- Se agregó migración `2026_12_17_000009_crear_horarios_semanales_y_feriados.php` para `weekly_schedules`, `holidays` y `time_slots.weeklyScheduleId`.
+- La funcionalidad existente de `/agenda/*` se mantiene intacta.
 
 ## Limpieza realizada en Fase 9
 
@@ -68,9 +68,17 @@ Notas:
 - Eliminado request obsoleto de notificaciones (Fase 5): `NotificacionRequest.php`.
 - Controladores/servicios de Notificaciones, Privacidad, Reportes y Facturación reemplazados por implementaciones reales.
 
+## Residual 3 — Outbox real (completado)
+
+- Comando: `sistema:procesar-outbox-correos --limit=10` (`app/Console/Commands/ComandoProcesarOutboxCorreos.php`).
+- Servicio: `app/Compartido/Infraestructura/Correo/ProcesadorOutboxCorreos.php` + `PlantillasCorreo.php`.
+- Scheduler: cada minuto (`withoutOverlapping`) en `routes/console.php`.
+- Comportamiento: reclama pendientes vencidos (`PENDING`/`SENDING` stale recovery), envía con Laravel Mail cuando `kinesiology.mail.enabled=true`, marca `SENT` (limpia payload), o reintenta/falla con backoff (`max_attempts`, `nextAttemptAt`).
+- Preferencias: `activation` y `reset-password` siempre se envían; `welcome` y notificaciones de turno respetan `notification_preferences` (`emailEnabled`, `appointmentReminders`, `appointmentChanges`). Si una preferencia bloquea, se marca `FAILED` con motivo explícito.
+
 ## Decisiones / pendientes no bloqueantes
 
-- **Outbox real**: la API de outbox/preferencias/reintentos está migrada; el worker/procesador de envío real queda como pendiente operativo (equivalente a `outbox.processor`/MailService de NestJS).
 - **Facturación**: `ENABLE_INVOICING` se lee por config; el toggle PATCH usa override en memoria (suficiente para paridad de API/tests). Si se requiere persistencia cross-process, mover a DB/cache.
 - **Aliases en español**: se conservaron alias de compatibilidad en módulos migrados (personas/profesionales/obras-sociales/recursos/tratamientos/historias/notas/notificaciones/privacidad/reportes) para transición segura.
 - **Reportes**: SQL portable para SQLite/PostgreSQL; se usa `time_slots.capacity` y `COALESCE(daily_agendas.date, time_slots.date)`.
+- **Producción**: validar migraciones y smoke tests contra PostgreSQL real; configurar mailer (`MAIL_*` / `kinesiology.mail.enabled`) y ejecutar scheduler (`php artisan schedule:work` o cron del sistema).

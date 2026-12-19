@@ -188,6 +188,14 @@ class AgendaService
     /**
      * @return array<string, mixed>
      */
+    public function formatearAgendaPublica(object $agenda): array
+    {
+        return $this->formatearAgenda($agenda);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function formatearAgenda(object $agenda): array
     {
         return [

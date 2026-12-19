@@ -17,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
         apiPrefix: '',
         commands: __DIR__.'/../routes/console.php',
     )
+    ->withCommands([
+        \App\Compartido\Infraestructura\Consola\ComandoProcesarOutboxCorreos::class,
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         // NestJS no recorta ni convierte cadenas vacías: las contraseñas con
         // espacios deben conservarse tal cual llegan.

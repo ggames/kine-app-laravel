@@ -13,3 +13,4 @@ Artisan::command('inspire', function () {
 // Tareas programadas equivalentes a los @Cron del proyecto NestJS.
 Schedule::command(ComandoLimpiarTokens::class)->dailyAt('03:00');
 Schedule::command(ComandoRetencionAuditoria::class)->dailyAt('04:00');
+Schedule::command(\App\Compartido\Infraestructura\Consola\ComandoProcesarOutboxCorreos::class)->everyMinute()->withoutOverlapping();

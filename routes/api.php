@@ -216,6 +216,55 @@ foreach (['reports', 'reportes'] as $prefijo) {
         });
 }
 
+
+// Residual agenda routes (NestJS parity): daily-agenda, holiday, time-slot, weekly-schedule
+$dailyAgendaController = \App\Modulos\Agenda\Infraestructura\Http\Controladores\DailyAgendaController::class;
+Route::middleware(['autenticar.jwt'])->prefix('daily-agenda')->group(function () use ($dailyAgendaController): void {
+    Route::get('/', [$dailyAgendaController, 'index']);
+    Route::get('/{id}', [$dailyAgendaController, 'show']);
+    Route::delete('/{id}', [$dailyAgendaController, 'destroy'])->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+});
+
+$holidayController = \App\Modulos\Agenda\Infraestructura\Http\Controladores\HolidayController::class;
+Route::prefix('holiday')->group(function () use ($holidayController): void {
+    Route::get('/', [$holidayController, 'index']);
+    Route::get('/{id}', [$holidayController, 'show']);
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])->group(function () use ($holidayController): void {
+        Route::post('/', [$holidayController, 'store']);
+        Route::put('/{id}', [$holidayController, 'update']);
+        Route::delete('/{id}', [$holidayController, 'destroy']);
+    });
+});
+
+$timeSlotController = \App\Modulos\Agenda\Infraestructura\Http\Controladores\TimeSlotController::class;
+Route::prefix('time-slot')->group(function () use ($timeSlotController): void {
+    Route::get('/', [$timeSlotController, 'index']);
+    Route::get('/by-date', [$timeSlotController, 'byDate']);
+    Route::get('/slots', [$timeSlotController, 'byDate']);
+    Route::get('/api/slots', [$timeSlotController, 'byDate']);
+
+    Route::middleware(['autenticar.jwt', 'verificar.rol:ADMIN,CLINIC_ADMIN,STAFF'])->group(function () use ($timeSlotController): void {
+        Route::match(['patch', 'put'], '/capacity/global', [$timeSlotController, 'updateGlobalCapacity']);
+        Route::match(['patch', 'put'], '/agenda/{agendaId}/capacity', [$timeSlotController, 'updateAgendaCapacity']);
+        Route::match(['patch', 'put'], '/{id}/capacity', [$timeSlotController, 'updateCapacity']);
+        Route::post('/', [$timeSlotController, 'store']);
+        Route::match(['put', 'patch'], '/{id}', [$timeSlotController, 'update']);
+        Route::delete('/{id}', [$timeSlotController, 'destroy']);
+    });
+
+    Route::get('/{id}', [$timeSlotController, 'show']);
+});
+
+$weeklyScheduleController = \App\Modulos\Agenda\Infraestructura\Http\Controladores\WeeklyScheduleController::class;
+Route::middleware(['autenticar.jwt'])->prefix('weekly-schedule')->group(function () use ($weeklyScheduleController): void {
+    Route::get('/', [$weeklyScheduleController, 'index']);
+    Route::get('/{id}', [$weeklyScheduleController, 'show']);
+    Route::middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF')->group(function () use ($weeklyScheduleController): void {
+        Route::post('/', [$weeklyScheduleController, 'store']);
+        Route::put('/{id}', [$weeklyScheduleController, 'update']);
+        Route::delete('/{id}', [$weeklyScheduleController, 'destroy']);
+    });
+});
 // Agenda module routes
 Route::middleware(['autenticar.jwt'])
     ->prefix('agenda')
