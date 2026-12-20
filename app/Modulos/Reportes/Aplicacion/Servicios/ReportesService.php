@@ -16,11 +16,15 @@ class ReportesService
         $fechaInicio = $this->texto($filtros, 'fechaInicio');
         $fechaFin = $this->texto($filtros, 'fechaFin');
         $professionalId = $this->texto($filtros, 'professionalId');
+        $pagina = max(1, (int) ($filtros['page'] ?? 1));
+        $limite = max(1, min(100, (int) ($filtros['limit'] ?? 50)));
 
-        $ausencias = $this->consultarAusencias($fechaInicio, $fechaFin, $professionalId, $clinicId);
-        $abandonos = $this->consultarAbandonos($fechaInicio, $fechaFin, $professionalId, $clinicId);
+        $ausencias = $this->consultarAusencias($fechaInicio, $fechaFin, $professionalId, $clinicId, $pagina, $limite);
+        $abandonos = $this->consultarAbandonos($fechaInicio, $fechaFin, $professionalId, $clinicId, $pagina, $limite);
 
-        return array_merge($ausencias, $abandonos);
+        $todo = array_merge($ausencias, $abandonos);
+
+        return array_slice($todo, 0, $limite);
     }
 
     /**
@@ -154,6 +158,8 @@ class ReportesService
         ?string $fechaFin,
         ?string $professionalId,
         ?string $clinicId,
+        int $pagina = 1,
+        int $limite = 50,
     ): array {
         $query = DB::table('appointments as a')
             ->join('time_slots as ts', 'ts.id', '=', 'a.timeSlotId')
@@ -196,7 +202,10 @@ class ReportesService
         $this->aplicarFiltroOpcional($query, 'a.professionalId', '=', $professionalId);
         $this->aplicarFiltroOpcional($query, 'a.clinicId', '=', $clinicId);
 
-        $filas = $query->orderByDesc(DB::raw('MAX(COALESCE(da.date, ts.date))'))->get();
+        $filas = $query->orderByDesc(DB::raw('MAX(COALESCE(da.date, ts.date))'))
+            ->offset(($pagina - 1) * $limite)
+            ->limit($limite)
+            ->get();
 
         return $filas->map(function (object $fila): array {
             $cantidad = (int) $fila->cantidadAusencias;
@@ -226,6 +235,8 @@ class ReportesService
         ?string $fechaFin,
         ?string $professionalId,
         ?string $clinicId,
+        int $pagina = 1,
+        int $limite = 50,
     ): array {
         $hoy = now()->toDateString();
 
@@ -282,7 +293,10 @@ class ReportesService
         $this->aplicarFiltroOpcional($query, 't.prescribingProfessionalId', '=', $professionalId);
         $this->aplicarFiltroOpcional($query, 't.clinicId', '=', $clinicId);
 
-        $filas = $query->orderByRaw('MAX(s."completedAt") asc')->get();
+        $filas = $query->orderByRaw('MAX(s."completedAt") asc')
+            ->offset(($pagina - 1) * $limite)
+            ->limit($limite)
+            ->get();
 
         return $filas->map(function (object $fila): array {
             $hechas = (int) $fila->sesionesRealizadas;

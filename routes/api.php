@@ -318,22 +318,6 @@ Route::middleware(['autenticar.jwt'])
             ->middleware('verificar.rol:ADMIN');
     });
 
-// Patients module routes
-Route::middleware(['autenticar.jwt'])
-    ->prefix('pacientes')
-    ->group(function (): void {
-        Route::get('me', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'me']);
-
-        Route::middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF')->group(function (): void {
-            Route::get('/', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'index']);
-            Route::post('/', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'store']);
-            Route::get('{id}/archived', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'showArchived']);
-            Route::get('{id}', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'show']);
-            Route::match(['patch', 'put'], '{id}', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'actualizar']);
-            Route::match(['post', 'patch'], '{id}/archive', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'archive']);
-            Route::match(['post', 'patch'], '{id}/restore', [\App\Modulos\Usuarios\Infraestructura\Http\Controladores\PacientesController::class, 'restore']);
-        });
-    });
 
 // Attachments (adjuntos clínicos) module routes
 Route::middleware(['autenticar.jwt'])
@@ -387,7 +371,7 @@ Route::middleware(['autenticar.jwt'])->prefix('invoices')->group(function () use
     Route::get('/billing-config/{clinicId}', [$controladorBilling, 'showByClinic'])
         ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN');
     Route::delete('/billing-config/{clinicId}', [$controladorBilling, 'destroy'])
-        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');
+        ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN');
 
     Route::get('/', [$controladorFacturas, 'index'])
         ->middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF');

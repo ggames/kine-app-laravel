@@ -65,7 +65,7 @@ return [
     ],
 
     'rate_limit' => [
-        'store' => env('RATE_LIMIT_STORE', 'memory'),
+        'store' => env('RATE_LIMIT_STORE', env('APP_ENV') === 'testing' ? 'memory' : 'postgres'),
         'global_limit' => (int) env('THROTTLE_LIMIT', 100),
         'global_ttl_ms' => (int) env('THROTTLE_TTL_MS', 60000),
     ],

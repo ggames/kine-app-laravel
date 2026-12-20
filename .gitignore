@@ -22,3 +22,10 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Local junk / dumps
+/cookies.txt
+/kinesiology
+/kinesiology2
+ACTIVE,
+manual@test.com,

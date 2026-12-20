@@ -131,6 +131,10 @@ class BillingConfigService
 
     public function eliminar(string $clinicId, UsuarioAutenticado $usuario): void
     {
+        if (!Roles::tieneAlguno($usuario, Roles::ADMIN, Roles::CLINIC_ADMIN)) {
+            throw new ExcepcionProhibida('No tiene permisos para eliminar la configuración de facturación');
+        }
+
         $this->asegurarAccesoClinica($usuario, $clinicId);
 
         $eliminados = DB::table('clinic_billing_configs')->where('clinicId', $clinicId)->delete();

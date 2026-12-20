@@ -7,6 +7,7 @@ use App\Compartido\Dominio\Excepciones\ExcepcionDemasiadasSolicitudes;
 use App\Compartido\Infraestructura\Persistencia\FormatoFecha;
 use App\Compartido\Infraestructura\Seguridad\HashSeguro;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -41,6 +42,11 @@ class ManejadorExcepcionesApi
             if ($excepcion instanceof ExcepcionDemasiadasSolicitudes) {
                 $encabezados['Retry-After'] = (string) $excepcion->segundosReintento();
             }
+        } elseif ($excepcion instanceof UniqueConstraintViolationException) {
+            $estado = 409;
+            $codigo = 'CONFLICT';
+            $error = 'Conflict';
+            $mensaje = 'El recurso ya existe o viola una restricción de unicidad.';
         } elseif ($excepcion instanceof ValidationException) {
             $estado = 400;
             $codigo = 'BAD_REQUEST';

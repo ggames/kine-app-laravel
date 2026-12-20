@@ -8,6 +8,7 @@ use App\Compartido\Dominio\Excepciones\ExcepcionProhibida;
 use App\Compartido\Dominio\Excepciones\ExcepcionReglaDeNegocio;
 use App\Modulos\Auditoria\Aplicacion\ServicioAuditoria;
 use App\Modulos\Auditoria\Dominio\EventoAuditoria;
+use App\Modulos\Citas\Aplicacion\PoliticaAccesoCitas;
 use App\Modulos\Citas\Dominio\Entidades\Cita;
 use App\Modulos\Citas\Dominio\Excepciones\ExcepcionCapacidadTurnoExcedida;
 use App\Modulos\Citas\Dominio\Excepciones\ExcepcionCitaDiariaDuplicada;
@@ -26,6 +27,7 @@ class CitasService
 {
     public function __construct(
         private readonly ServicioAuditoria $auditoria,
+        private readonly PoliticaAccesoCitas $politica,
     ) {
     }
 
@@ -74,7 +76,7 @@ class CitasService
             $this->asegurarConsistenciaClinica($patientId, $professionalId, (string) $slot->id, $clinicId, $treatmentId);
 
             $inicio = $this->inicioSlot($slot);
-            if ($inicio !== null && $inicio->getTimestamp() < time() && ! $this->esStaff($usuario)) {
+            if ($inicio !== null && $inicio->getTimestamp() < time() && ! $this->politica->esStaff($usuario)) {
                 throw new ExcepcionReglaDeNegocio(
                     'No se pueden reservar turnos en fechas u horas pasadas. Seleccione un horario futuro.',
                 );
@@ -126,7 +128,7 @@ class CitasService
     {
         $pagina = max(1, (int) ($filtros['page'] ?? 1));
         $limite = max(1, min(100, (int) ($filtros['limit'] ?? 20)));
-        $esAdmin = $this->esAdmin($usuario);
+        $esAdmin = $this->politica->esAdmin($usuario);
         $roles = $usuario->rolesNormalizados();
 
         if ($clinicIdScope !== null && $clinicIdScope !== '' && ! $esAdmin && $clinicIdScope !== $usuario->clinicId) {
@@ -152,7 +154,7 @@ class CitasService
         $professionalId = isset($filtros['professionalId']) ? (string) $filtros['professionalId'] : null;
 
         if (! $puedeVerTodosProfesionales) {
-            $propio = $this->obtenerProfesionalIdDeUsuario($usuario->userId);
+            $propio = $this->politica->obtenerProfesionalIdDeUsuario($usuario->userId);
             if ($propio !== null) {
                 if ($professionalId !== null && $professionalId !== $propio) {
                     throw new ExcepcionNoEncontrada('Resource not found');
@@ -220,7 +222,7 @@ class CitasService
             throw new ExcepcionNoEncontrada("Cita {$id} no encontrada");
         }
 
-        $this->asegurarPuedeVer($usuario, $fila);
+        $this->politica->asegurarPuedeVer($usuario, $fila);
 
         return $this->formatearFila($fila);
     }
@@ -263,7 +265,7 @@ class CitasService
     {
         DB::transaction(function () use ($id, $usuario): void {
             $fila = $this->bloquearCita($id);
-            $this->asegurarStaffConAcceso($usuario, $fila);
+            $this->politica->asegurarStaffConAcceso($usuario, $fila);
 
             if ($fila->status === EstadoCita::CONFIRMED) {
                 return;
@@ -284,14 +286,14 @@ class CitasService
     {
         $resultado = DB::transaction(function () use ($id, $notas, $usuario): ?array {
             $fila = $this->bloquearCita($id);
-            $this->asegurarPuedeCompletar($usuario, $fila);
+            $this->politica->asegurarPuedeCompletar($usuario, $fila);
 
             if ($fila->status === EstadoCita::COMPLETED) {
                 return null;
             }
 
             $cita = Cita::reconstituir($fila);
-            $profesionalPropio = $this->obtenerProfesionalIdDeUsuario($usuario->userId);
+            $profesionalPropio = $this->politica->obtenerProfesionalIdDeUsuario($usuario->userId);
             $cita->completar($profesionalPropio ?? $cita->professionalId, $notas);
             $this->actualizarCita($cita);
 
@@ -345,7 +347,7 @@ class CitasService
     {
         DB::transaction(function () use ($id, $usuario): void {
             $fila = $this->bloquearCita($id);
-            $this->asegurarStaffConAcceso($usuario, $fila);
+            $this->politica->asegurarStaffConAcceso($usuario, $fila);
 
             if ($fila->status === EstadoCita::NO_SHOW) {
                 return;
@@ -370,7 +372,7 @@ class CitasService
     {
         DB::transaction(function () use ($id, $motivo, $usuario): void {
             $fila = $this->bloquearCita($id);
-            $this->asegurarPuedeVer($usuario, $fila);
+            $this->politica->asegurarPuedeVer($usuario, $fila);
 
             if ($fila->status === EstadoCita::CANCELLED) {
                 return;
@@ -387,7 +389,7 @@ class CitasService
                 usuarioId: $usuario->userId,
                 ventanaHoras: $this->ventanaCancelacionHoras(),
                 inicioSlot: $inicio,
-                esStaff: $this->esStaff($usuario),
+                esStaff: $this->politica->esStaff($usuario),
             );
             $this->actualizarCita($cita);
 
@@ -410,7 +412,7 @@ class CitasService
     ): array {
         DB::transaction(function () use ($id, $nuevoTimeSlotId, $usuario): void {
             $fila = $this->bloquearCita($id);
-            $this->asegurarPuedeVer($usuario, $fila);
+            $this->politica->asegurarPuedeVer($usuario, $fila);
 
             $slotActualId = (string) ($fila->timeSlotId ?? '');
             if ($slotActualId === '') {
@@ -420,8 +422,18 @@ class CitasService
                 return;
             }
 
-            $slotActual = DB::table('time_slots')->where('id', $slotActualId)->lockForUpdate()->first();
-            $nuevoSlot = DB::table('time_slots')->where('id', $nuevoTimeSlotId)->lockForUpdate()->first();
+            $idsOrdenados = [$slotActualId, $nuevoTimeSlotId];
+            sort($idsOrdenados, SORT_STRING);
+
+            $slots = DB::table('time_slots')
+                ->whereIn('id', $idsOrdenados)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $slotActual = $slots->get($slotActualId);
+            $nuevoSlot = $slots->get($nuevoTimeSlotId);
 
             if (! $slotActual) {
                 throw new ExcepcionNoEncontrada("El turno con ID {$slotActualId} no existe");
@@ -432,7 +444,7 @@ class CitasService
 
             $inicioActual = $this->inicioSlot($slotActual);
             $inicioNuevo = $this->inicioSlot($nuevoSlot);
-            if ($inicioNuevo !== null && $inicioNuevo->getTimestamp() < time() && ! $this->esStaff($usuario)) {
+            if ($inicioNuevo !== null && $inicioNuevo->getTimestamp() < time() && ! $this->politica->esStaff($usuario)) {
                 throw new ExcepcionReglaDeNegocio('No se puede reprogramar a una fecha u hora pasada');
             }
 
@@ -461,7 +473,7 @@ class CitasService
                 usuarioId: $usuario->userId,
                 ventanaHoras: $this->ventanaCancelacionHoras(),
                 inicioSlotActual: $inicioActual,
-                esStaff: $this->esStaff($usuario),
+                esStaff: $this->politica->esStaff($usuario),
             );
             $this->actualizarCita($cita);
 
@@ -480,14 +492,14 @@ class CitasService
     {
         $patientId = isset($datos['patientId']) ? (string) $datos['patientId'] : null;
 
-        if (! $this->esStaff($usuario)) {
-            $propio = $this->obtenerPacienteIdDeUsuario($usuario->userId);
+        if (! $this->politica->esStaff($usuario)) {
+            $propio = $this->politica->obtenerPacienteIdDeUsuario($usuario->userId);
             if ($propio === null) {
                 throw new ExcepcionReglaDeNegocio('No se encontró un perfil de paciente para el usuario autenticado');
             }
             $patientId = $propio;
         } elseif ($patientId === null || $patientId === '') {
-            $propio = $this->obtenerPacienteIdDeUsuario($usuario->userId);
+            $propio = $this->politica->obtenerPacienteIdDeUsuario($usuario->userId);
             if ($propio === null) {
                 throw new ExcepcionReglaDeNegocio('No se pudo determinar el perfil de paciente para el turno');
             }
@@ -511,7 +523,7 @@ class CitasService
             }
         }
 
-        if (! $this->esAdmin($usuario) && $usuario->clinicId !== null && $clinicId !== $usuario->clinicId) {
+        if (! $this->politica->esAdmin($usuario) && $usuario->clinicId !== null && $clinicId !== $usuario->clinicId) {
             throw new ExcepcionNoEncontrada('Resource not found');
         }
 
@@ -796,129 +808,6 @@ class CitasService
         $ventana = (int) config('kinesiology.clinical.cancellation_window_hours', 24);
 
         return $ventana >= 0 ? $ventana : 24;
-    }
-
-    private function asegurarPuedeVer(UsuarioAutenticado $usuario, object $fila): void
-    {
-        $id = (string) $fila->id;
-
-        if ($this->esAdmin($usuario)) {
-            return;
-        }
-
-        $this->asegurarAccesoClinica($usuario, $this->clinicaDeFila($fila));
-
-        $profesionalId = $this->obtenerProfesionalIdDeUsuario($usuario->userId);
-        if ($profesionalId !== null) {
-            if ((string) $fila->professionalId === $profesionalId) {
-                return;
-            }
-            throw new ExcepcionNoEncontrada("Cita {$id} no encontrada");
-        }
-
-        if ($this->esStaff($usuario)) {
-            return;
-        }
-
-        $pacienteId = $this->obtenerPacienteIdDeUsuario($usuario->userId);
-        if ($pacienteId !== null && (string) $fila->patientId === $pacienteId) {
-            return;
-        }
-
-        throw new ExcepcionNoEncontrada("Cita {$id} no encontrada");
-    }
-
-    private function asegurarStaffConAcceso(UsuarioAutenticado $usuario, object $fila): void
-    {
-        if ($this->esAdmin($usuario)) {
-            return;
-        }
-
-        $this->asegurarAccesoClinica($usuario, $this->clinicaDeFila($fila));
-
-        $profesionalId = $this->obtenerProfesionalIdDeUsuario($usuario->userId);
-        if ($profesionalId !== null) {
-            if ((string) $fila->professionalId === $profesionalId) {
-                return;
-            }
-            throw new ExcepcionNoEncontrada('Cita '.$fila->id.' no encontrada');
-        }
-
-        if ($this->esStaff($usuario)) {
-            return;
-        }
-
-        throw new ExcepcionNoEncontrada('Cita '.$fila->id.' no encontrada');
-    }
-
-    private function asegurarPuedeCompletar(UsuarioAutenticado $usuario, object $fila): void
-    {
-        if ($this->esAdmin($usuario)) {
-            return;
-        }
-
-        $this->asegurarAccesoClinica($usuario, $this->clinicaDeFila($fila));
-
-        $profesionalId = $this->obtenerProfesionalIdDeUsuario($usuario->userId);
-        if ($profesionalId !== null && (string) $fila->professionalId === $profesionalId) {
-            return;
-        }
-
-        throw new ExcepcionNoEncontrada('Cita '.$fila->id.' no encontrada');
-    }
-
-    private function clinicaDeFila(object $fila): ?string
-    {
-        $clinicId = $fila->clinicId ?? null;
-        if ($clinicId === null || $clinicId === '') {
-            $clinicId = DB::table('patients')->where('id', $fila->patientId)->value('clinicId');
-        }
-
-        return is_string($clinicId) && $clinicId !== '' ? $clinicId : null;
-    }
-
-    private function asegurarAccesoClinica(UsuarioAutenticado $usuario, ?string $clinicId): void
-    {
-        if ($this->esAdmin($usuario)) {
-            return;
-        }
-
-        $alcance = $usuario->clinicId;
-        if ($alcance === null || $alcance === '' || $clinicId === null || $clinicId === '' || $alcance !== $clinicId) {
-            throw new ExcepcionNoEncontrada('Resource not found');
-        }
-    }
-
-    private function esAdmin(UsuarioAutenticado $usuario): bool
-    {
-        return in_array(Roles::ADMIN, $usuario->rolesNormalizados(), true);
-    }
-
-    private function esStaff(UsuarioAutenticado $usuario): bool
-    {
-        return in_array(Roles::ADMIN, $usuario->rolesNormalizados(), true)
-            || in_array(Roles::CLINIC_ADMIN, $usuario->rolesNormalizados(), true)
-            || in_array(Roles::STAFF, $usuario->rolesNormalizados(), true);
-    }
-
-    private function obtenerProfesionalIdDeUsuario(string $userId): ?string
-    {
-        $id = DB::table('professionals')
-            ->join('persons', 'persons.id', '=', 'professionals.personId')
-            ->where('persons.userId', $userId)
-            ->value('professionals.id');
-
-        return is_string($id) && $id !== '' ? $id : null;
-    }
-
-    private function obtenerPacienteIdDeUsuario(string $userId): ?string
-    {
-        $id = DB::table('patients')
-            ->join('persons', 'persons.id', '=', 'patients.personId')
-            ->where('persons.userId', $userId)
-            ->value('patients.id');
-
-        return is_string($id) && $id !== '' ? $id : null;
     }
 
     /** @return array<string, mixed> */
