@@ -3,6 +3,7 @@
 namespace App\Modulos\Profesionales\Infraestructura\Http\Peticiones;
 
 use App\Compartido\Infraestructura\Validacion\PeticionApi;
+use Illuminate\Validation\Rule;
 
 /** Petición para actualizar un profesional (réplica de UpdateProfessionalDto). */
 class ActualizarProfesionalRequest extends PeticionApi
@@ -21,6 +22,12 @@ class ActualizarProfesionalRequest extends PeticionApi
             'email' => ['sometimes', 'nullable', 'email', 'max:100'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:20'],
             'isActive' => ['sometimes', 'boolean'],
+            // Campos de persona opcionales
+            'birthDate' => ['sometimes', 'nullable', 'date'],
+            'gender' => ['sometimes', 'nullable', 'string', Rule::in(['MALE', 'FEMALE', 'OTHER', 'NOT_SPECIFIED'])],
+            'address' => ['sometimes', 'nullable', 'string', 'max:250'],
+            'emergencyContactName' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'emergencyContactPhone' => ['sometimes', 'nullable', 'string', 'max:20'],
         ];
     }
 }

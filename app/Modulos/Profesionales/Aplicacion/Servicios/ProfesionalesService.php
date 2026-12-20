@@ -257,13 +257,13 @@ class ProfesionalesService
                     'firstName' => (string) $datos['firstName'],
                     'lastName' => (string) $datos['lastName'],
                     'documentId' => (string) $datos['documentId'],
-                    'birthDate' => null,
-                    'gender' => 'NOT_SPECIFIED',
+                    'birthDate' => $datos['birthDate'] ?? null,
+                    'gender' => $datos['gender'] ?? 'NOT_SPECIFIED',
                     'phone' => $datos['phone'] ?? null,
                     'email' => $datos['email'] ?? null,
-                    'address' => null,
-                    'emergencyContactName' => null,
-                    'emergencyContactPhone' => null,
+                    'address' => $datos['address'] ?? null,
+                    'emergencyContactName' => $datos['emergencyContactName'] ?? null,
+                    'emergencyContactPhone' => $datos['emergencyContactPhone'] ?? null,
                     'archivedAt' => null,
                     'archivedByUserId' => null,
                     'userId' => null,
@@ -326,7 +326,7 @@ class ProfesionalesService
             $persona = DB::table('persons')->where('id', $profesional->personId)->first();
 
             $actualizacionPersona = [];
-            foreach (['firstName', 'lastName', 'documentId', 'email', 'phone'] as $campo) {
+            foreach (['firstName', 'lastName', 'documentId', 'email', 'phone', 'birthDate', 'gender', 'address', 'emergencyContactName', 'emergencyContactPhone'] as $campo) {
                 if (array_key_exists($campo, $datos)) {
                     $actualizacionPersona[$campo] = $datos[$campo];
                 }

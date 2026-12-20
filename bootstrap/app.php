@@ -2,6 +2,7 @@
 
 use App\Compartido\Infraestructura\Http\ManejadorExcepcionesApi;
 use App\Compartido\Infraestructura\Http\Middleware\AsignarIdPeticion;
+use App\Compartido\Infraestructura\Http\Middleware\ConvertirCadenasVaciasANull;
 use App\Compartido\Infraestructura\Http\Middleware\LimitarSolicitudes;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,9 +22,11 @@ return Application::configure(basePath: dirname(__DIR__))
         \App\Compartido\Infraestructura\Consola\ComandoProcesarOutboxCorreos::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
-        // NestJS no recorta ni convierte cadenas vacías: las contraseñas con
-        // espacios deben conservarse tal cual llegan.
+        // No recortar strings (las contraseñas pueden tener espacios).
+        // Convertir cadenas vacías a null (evita errores UUID/date en DB), pero
+        // preservando campos de contraseña.
         $middleware->remove([TrimStrings::class, ConvertEmptyStringsToNull::class]);
+        $middleware->append(ConvertirCadenasVaciasANull::class);
 
         // Cabeceras X-Request-Id y X-API-Version en todas las respuestas.
         $middleware->prepend(AsignarIdPeticion::class);

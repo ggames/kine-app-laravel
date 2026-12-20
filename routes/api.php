@@ -217,6 +217,24 @@ foreach (['reports', 'reportes'] as $prefijo) {
 }
 
 
+// Pacientes module routes (canónicas /patients + alias /pacientes)
+$controladorPacientes = \App\Modulos\Pacientes\Infraestructura\Http\Controladores\PacientesController::class;
+foreach (['patients', 'pacientes'] as $prefijo) {
+    Route::middleware(['autenticar.jwt'])->prefix($prefijo)->group(function () use ($controladorPacientes): void {
+        Route::get('/me', [$controladorPacientes, 'me']);
+
+        Route::middleware('verificar.rol:ADMIN,CLINIC_ADMIN,STAFF')->group(function () use ($controladorPacientes): void {
+            Route::post('/', [$controladorPacientes, 'store']);
+            Route::get('/', [$controladorPacientes, 'index']);
+            Route::get('/{id}/archived', [$controladorPacientes, 'archived']);
+            Route::get('/{id}', [$controladorPacientes, 'show']);
+            Route::patch('/{id}/archive', [$controladorPacientes, 'archive']);
+            Route::patch('/{id}/restore', [$controladorPacientes, 'restore']);
+            Route::patch('/{id}', [$controladorPacientes, 'update']);
+        });
+    });
+}
+
 // Residual agenda routes (NestJS parity): daily-agenda, holiday, time-slot, weekly-schedule
 $dailyAgendaController = \App\Modulos\Agenda\Infraestructura\Http\Controladores\DailyAgendaController::class;
 Route::middleware(['autenticar.jwt'])->prefix('daily-agenda')->group(function () use ($dailyAgendaController): void {
