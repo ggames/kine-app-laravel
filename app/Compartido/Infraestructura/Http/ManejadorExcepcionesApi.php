@@ -5,7 +5,6 @@ namespace App\Compartido\Infraestructura\Http;
 use App\Compartido\Dominio\Excepciones\ExcepcionDeDominio;
 use App\Compartido\Dominio\Excepciones\ExcepcionDemasiadasSolicitudes;
 use App\Compartido\Infraestructura\Persistencia\FormatoFecha;
-use App\Compartido\Infraestructura\Seguridad\HashSeguro;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;

@@ -18,13 +18,20 @@ class ReportesService
         $professionalId = $this->texto($filtros, 'professionalId');
         $pagina = max(1, (int) ($filtros['page'] ?? 1));
         $limite = max(1, min(100, (int) ($filtros['limit'] ?? 50)));
+        $offset = ($pagina - 1) * $limite;
 
-        $ausencias = $this->consultarAusencias($fechaInicio, $fechaFin, $professionalId, $clinicId, $pagina, $limite);
-        $abandonos = $this->consultarAbandonos($fechaInicio, $fechaFin, $professionalId, $clinicId, $pagina, $limite);
+        $resultadoAusencias = $this->consultarAusencias($fechaInicio, $fechaFin, $professionalId, $clinicId, $offset, $limite);
+        $ausencias = $resultadoAusencias['items'];
+        $restantes = $limite - count($ausencias);
 
-        $todo = array_merge($ausencias, $abandonos);
+        if ($restantes <= 0) {
+            return $ausencias;
+        }
 
-        return array_slice($todo, 0, $limite);
+        $offsetAbandonos = max(0, $offset - $resultadoAusencias['total']);
+        $abandonos = $this->consultarAbandonos($fechaInicio, $fechaFin, $professionalId, $clinicId, $offsetAbandonos, $restantes);
+
+        return array_merge($ausencias, $abandonos);
     }
 
     /**
@@ -151,14 +158,14 @@ class ReportesService
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return array{items: array<int, array<string, mixed>>, total: int}
      */
     private function consultarAusencias(
         ?string $fechaInicio,
         ?string $fechaFin,
         ?string $professionalId,
         ?string $clinicId,
-        int $pagina = 1,
+        int $offset = 0,
         int $limite = 50,
     ): array {
         $query = DB::table('appointments as a')
@@ -202,12 +209,14 @@ class ReportesService
         $this->aplicarFiltroOpcional($query, 'a.professionalId', '=', $professionalId);
         $this->aplicarFiltroOpcional($query, 'a.clinicId', '=', $clinicId);
 
+        $total = (int) DB::query()->fromSub(clone $query, 'ausencias_agrupadas')->count();
+
         $filas = $query->orderByDesc(DB::raw('MAX(COALESCE(da.date, ts.date))'))
-            ->offset(($pagina - 1) * $limite)
+            ->offset($offset)
             ->limit($limite)
             ->get();
 
-        return $filas->map(function (object $fila): array {
+        $items = $filas->map(function (object $fila): array {
             $cantidad = (int) $fila->cantidadAusencias;
             $sesionesRealizadas = $this->contarSesionesCompletadas($fila->treatmentId);
 
@@ -225,6 +234,8 @@ class ReportesService
                 'tratamientoNombre' => (string) $fila->tratamientoNombre,
             ];
         })->all();
+
+        return ['items' => $items, 'total' => $total];
     }
 
     /**
@@ -235,7 +246,7 @@ class ReportesService
         ?string $fechaFin,
         ?string $professionalId,
         ?string $clinicId,
-        int $pagina = 1,
+        int $offset = 0,
         int $limite = 50,
     ): array {
         $hoy = now()->toDateString();
@@ -294,7 +305,7 @@ class ReportesService
         $this->aplicarFiltroOpcional($query, 't.clinicId', '=', $clinicId);
 
         $filas = $query->orderByRaw('MAX(s."completedAt") asc')
-            ->offset(($pagina - 1) * $limite)
+            ->offset($offset)
             ->limit($limite)
             ->get();
 
